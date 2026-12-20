@@ -6,8 +6,8 @@ A TavernLauncher addon for installing, updating, and switching client mod packs 
 
 1. Close TavernLauncher and A Township Tale.
 2. Extract the `sheikah_mods` folder into TavernLauncher's `addons` folder. Allow it to replace files from an earlier release.
-3. Enable **Sheikah Mods** in **Addons**, save, and restart TavernLauncher. Install MelonLoader and start the game once if its `Mods` folder does not exist yet.
-4. Open **Sheikah Mods** beside **Mods** in the launcher. Use a single updater for any given set of DLLs.
+3. Enable **Sheikah Mods** in **Addons**, save, and restart TavernLauncher. Install MelonLoader from **Setup** and start the game once if its `Mods` folder does not exist yet.
+4. Open **Sheikah Mods** beside **Mod Manager** in the launcher (beside **Mods** in versions before 1.8.6). Use a single updater for any given set of DLLs.
 
 Your existing Sheikah files and backups carry over from v1.2.2.
 

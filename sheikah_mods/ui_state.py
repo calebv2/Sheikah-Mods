@@ -43,7 +43,7 @@ def friendly_error(error, plan=None):
     if 'Close A Township Tale' in text or 'game started' in text:
         return 'Close A Township Tale, then choose Retry. Mods can only be changed while the game is closed.'
     if 'MelonLoader' in text:
-        return "Install MelonLoader with the launcher's Mods button, then start the game once. Choose Retry when its Mods folder is ready."
+        return "Install MelonLoader from the launcher's Setup window, then start the game once. Choose Retry when its Mods folder is ready."
     if 'SHA-256' in text:
         return "A download couldn't be verified, so it wasn't installed. Choose Retry to download it again."
     if 'changed' in text or 'after the check' in text:

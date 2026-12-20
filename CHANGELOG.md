@@ -1,3 +1,10 @@
+# Sheikah Mods v1.4.1
+
+- Support TavernLauncher 1.8.6. The **Sheikah Mods** button sits beside **Mod Manager** instead of in the launch row, and no longer needs another addon to be enabled before it appears.
+- Switch packs before the launcher compares your mods with the server, for both **Join Server** and **Sync Mods**. The pack is checked once per join, and changes chosen in the launcher's comparison are kept.
+- Match packs when the port is typed after the server address.
+- Point MelonLoader help at the launcher's **Setup** window.
+
 # Sheikah Mods v1.4.0
 
 - Share packs with a link that previews the publisher and DLL list before import.
