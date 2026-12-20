@@ -9,6 +9,11 @@ from tkinter import messagebox
 
 import tavern_shared.theme as _theme
 
+try:
+    from tavern_shared.app_ready import register_app_ready
+except ImportError:  # TavernLauncher before 1.8.6
+    register_app_ready = None
+
 from . import core, history, packs, runtime, switching, ui_state, window
 
 BUTTON_TEXT = "Sheikah Mods"
@@ -156,8 +161,12 @@ def _destination_changed(root, *unused):
 
 
 def _launcher_target(root):
-    host = packs.normalize_host(root.v_ip.get()) or '127.0.0.1'
-    port = int(str(root.v_port.get()).strip() or switching.SERVER_PORT)
+    host, separator, typed_port = root.v_ip.get().strip().rpartition(':')
+    if not separator or (':' in host and not host.endswith(']')) or not typed_port.isdecimal():
+        # Newer launchers move a port typed after the address into the port field on Join.
+        host, typed_port = root.v_ip.get(), ''
+    host = packs.normalize_host(host.strip().strip('[]')) or '127.0.0.1'
+    port = int(typed_port or str(root.v_port.get()).strip() or switching.SERVER_PORT)
     if not 1 <= port <= 65535:
         raise ValueError("The launcher has an invalid server port.")
     return host, port
@@ -625,6 +634,12 @@ def _prepare_pack(root, game_dir, main, pack=None, *, manual=False):
     return plan
 
 
+def _already_prepared(root, game_dir):
+    """Whether the files chosen before the launcher compared mods are still in place."""
+    prepared = getattr(root, "_sheikah_prepared", None)
+    return prepared is not None and prepared == (game_dir, switching.selection(game_dir))
+
+
 def before_launch(args):
     if not _is_game(args):
         return
@@ -643,6 +658,8 @@ def before_launch(args):
                             "Finishing Sheikah Mods before launching...")
         elif getattr(root, "_sheikah_pending", False):
             raise core.Error("Sheikah Mods is still working. Launch again when it finishes.")
+        if _already_prepared(root, game_dir):
+            return
         target = switching.target_from_args(args)
         try:
             hint = _launcher_target(root) if main else None
@@ -738,6 +755,10 @@ def _ensure_button(root):
     existing = getattr(root, "_sheikah_button", None)
     if existing is not None and existing.winfo_exists():
         return
+    manager = getattr(root, "_mod_manager_btn", None)
+    if manager is not None and manager.winfo_exists():
+        _add_button(manager)
+        return
     pending = list(root.winfo_children())
     while pending:
         child = pending.pop(0)
@@ -761,9 +782,67 @@ def _wrap(original):
     return button
 
 
+def _reconcile_with_pack(original):
+    """Switch packs before the launcher compares the Mods folder with the server."""
+    def reconcile(self, host, exe, then=None, **options):
+        self._sheikah_prepared = None
+        if not _is_game([exe]):
+            return original(self, host, exe, then, **options)
+        game_dir = str(Path(exe).resolve().parent)
+        try:
+            port = int(str(self.v_port.get()).strip())
+            if not 1 <= port <= 65535:
+                raise ValueError()
+        except ValueError:
+            port = switching.SERVER_PORT
+        self._set_sync_busy(True)
+        try:
+            before_launch([exe, "/dev_server_ip", host or "127.0.0.1", "/dev_server_port", str(port)])
+            prepared = (game_dir, switching.selection(game_dir))
+        except core.Error as error:
+            stopped = "Launch" if then is not None else "Mod sync"
+            cancelled = isinstance(error, core.Cancelled)
+            self._print(f"{stopped} {'stopped' if cancelled else 'failed'}: {error}", "warn" if cancelled else "err")
+            self._rejoining = False
+            self._set_sync_busy(False)
+            return None
+        if then is None:
+            return original(self, host, exe, then, **options)
+
+        def launch(*args, **kwargs):
+            # The player has now reviewed the launcher's comparison. Checking the
+            # pack again here could undo the choices made in it.
+            self._sheikah_prepared = prepared
+            try:
+                return then(*args, **kwargs)
+            finally:
+                self._sheikah_prepared = None
+
+        return original(self, host, exe, launch, **options)
+
+    reconcile._sheikah_pack_hook = True
+    return reconcile
+
+
+def _install_reconcile(launcher_class):
+    original = getattr(launcher_class, "_reconcile_mods", None)
+    if (callable(original) and callable(getattr(launcher_class, "_set_sync_busy", None))
+            and not getattr(original, "_sheikah_pack_hook", False)):
+        launcher_class._reconcile_mods = _reconcile_with_pack(original)
+
+
+def _app_ready(root):
+    """Attach to a finished window, even when this addon loaded before its class."""
+    _install_reconcile(type(root))
+    root.after_idle(lambda: _ensure_button(root))
+
+
 def _install_ui():
+    if register_app_ready is not None:
+        register_app_ready(_app_ready)
     launcher_module = sys.modules.get("client.core.launcher_window")
     launcher_class = getattr(launcher_module, "ClientLauncher", None)
+    _install_reconcile(launcher_class)
     build = getattr(launcher_class, "_build_ui", None)
     if callable(build):
         if not getattr(build, "_sheikah_button_hook", False):
@@ -773,7 +852,7 @@ def _install_ui():
                 return result
             build_with_sheikah._sheikah_button_hook = True
             launcher_class._build_ui = build_with_sheikah
-    else:
+    elif register_app_ready is None:
         # Support launchers that create the Mods row after loading addons.
         _theme._btn = _wrap(_theme._btn)
         if launcher_module is not None and callable(getattr(launcher_module, "_btn", None)):

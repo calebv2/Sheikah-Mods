@@ -169,6 +169,85 @@ class RoutedLaunchTests(unittest.TestCase):
                 client.before_launch(self.other)
         self.assertEqual((self.mods / 'A.dll').read_bytes(), b'sheikah')
 
+    def _launcher(self, compare):
+        class Launcher:
+            def _reconcile_mods(launcher, host, exe, then=None, **options):
+                compare(launcher, host, then, options)
+
+        client._install_reconcile(Launcher)  # No busy control: leave older launchers alone.
+        self.assertFalse(hasattr(Launcher._reconcile_mods, '_sheikah_pack_hook'))
+        Launcher._set_sync_busy = lambda launcher, busy: launcher.busy.append(busy)
+        client._install_reconcile(Launcher)
+        hooked = Launcher._reconcile_mods
+        client._install_reconcile(Launcher)
+        self.assertIs(Launcher._reconcile_mods, hooked)
+        launcher = Launcher()
+        launcher.busy, launcher._print, launcher._rejoining = [], Mock(), True
+        launcher.v_port = SimpleNamespace(get=lambda: self.port)
+        self.port = '1757'
+        client._app.return_value = launcher
+        return launcher
+
+    def test_launcher_compares_mods_after_the_pack_switch_and_checks_it_once(self):
+        client.before_launch(self.other)
+        seen = []
+
+        def compare(launcher, host, then, options):
+            seen.append(((self.mods / 'A.dll').exists(), options))
+            # Stand in for a change the player chose in the launcher's comparison.
+            (self.mods / 'A.dll').unlink()
+            then(['installed'])
+
+        launcher = self._launcher(compare)
+        launched = Mock(side_effect=lambda installed: client.before_launch(self.sheikah))
+        with patch.object(core.checks, 'get', return_value=(self.mod,)) as request, \
+                patch.object(window, 'ask_updates') as ask:
+            launcher._reconcile_mods(core.HOST, str(self.exe), launched, scene=0)
+        self.assertEqual(seen, [(True, {'scene': 0})])
+        launched.assert_called_once_with(['installed'])
+        request.assert_called_once()
+        ask.assert_not_called()
+        self.assertFalse((self.mods / 'A.dll').exists())
+        self.assertIsNone(launcher._sheikah_prepared)
+
+    def test_launcher_compares_regular_mods_for_another_server(self):
+        seen = []
+        launcher = self._launcher(lambda *args: seen.append((self.mods / 'A.dll').exists()))
+        self.port = '2000'
+        launcher._reconcile_mods('other.test', str(self.exe))  # Sync Mods has no launch callback.
+        self.assertEqual(seen, [False])
+
+    def test_pack_switched_during_comparison_is_prepared_again(self):
+        def compare(launcher, host, then, options):
+            client.switching.switch(self.game, False, running=lambda _: False)
+            then(None)
+
+        launcher = self._launcher(compare)
+        with patch.object(core.checks, 'get', return_value=(self.mod,)):
+            launcher._reconcile_mods(core.HOST, str(self.exe), lambda installed: client.before_launch(self.sheikah))
+        self.assertTrue((self.mods / 'A.dll').exists())
+
+    def test_failed_preparation_releases_the_launcher_without_comparing(self):
+        compare = Mock()
+        launcher = self._launcher(compare)
+        for error, line, tag in ((core.Error('locked'), 'Launch failed: locked', 'err'),
+                                 (core.Cancelled('Launch cancelled.'), 'Launch stopped: Launch cancelled.', 'warn')):
+            with self.subTest(line), patch.object(client.switching, 'route', side_effect=error):
+                launcher._rejoining = True
+                launcher._reconcile_mods(core.HOST, str(self.exe), Mock())
+                launcher._print.assert_called_with(line, tag)
+                self.assertFalse(launcher.busy[-1])
+                self.assertFalse(launcher._rejoining)
+        compare.assert_not_called()
+
+    def test_port_typed_after_the_address_matches_its_pack(self):
+        for typed, port, expected in (
+                ('att.aservertown.fans:1757', '9', (core.HOST, 1757)), (' 10.0.0.1 ', '', ('10.0.0.1', 1757)),
+                ('', '1800', ('127.0.0.1', 1800)), ('::1', '1757', ('::1', 1757)), ('[::1]:1800', '1', ('::1', 1800))):
+            root = SimpleNamespace(v_ip=SimpleNamespace(get=lambda: typed), v_port=SimpleNamespace(get=lambda: port))
+            with self.subTest(typed):
+                self.assertEqual(client._launcher_target(root), expected)
+
 
 class WindowTests(unittest.TestCase):
     def setUp(self):
@@ -244,6 +323,45 @@ class WindowTests(unittest.TestCase):
             button.invoke()
             self.assertIs(self.root._sheikah_window, viewer)
         check.assert_called_once_with(self.root, self.temp.name, prompt=False)
+
+    def test_launcher_button_sits_beside_mod_manager(self):
+        self.root.v_exe = tk.StringVar(master=self.root)
+        tools, launch = tk.Frame(self.root), tk.Frame(self.root)
+        tools.pack()
+        launch.pack()
+        self.root._mod_manager_btn = tk.Button(tools, text='📦 Mod Manager (2)')
+        self.root._mod_manager_btn.pack(side='left')
+        settings = tk.Button(tools, text='🎮 Game Settings')
+        settings.pack(side='left')
+        self.root._action_btn = tk.Button(launch, text='⚔  Join Server')
+        self.root._action_btn.pack(side='left')
+        with patch.object(client, '_startup'):
+            client._ensure_button(self.root)
+            self.root.update_idletasks()
+        self.assertEqual(tools.pack_slaves(), [self.root._mod_manager_btn, self.root._sheikah_button, settings])
+
+    def test_finished_window_attaches_when_the_addon_loaded_first(self):
+        class Launcher(tk.Toplevel):
+            def _reconcile_mods(self, host, exe, then=None, **options):
+                pass
+
+            def _set_sync_busy(self, busy):
+                pass
+
+        register = Mock()
+        with patch.dict(sys.modules), patch.object(client, 'register_app_ready', register), \
+                patch.object(client, '_app', return_value=None), patch.object(client, '_startup'):
+            sys.modules.pop('client.core.launcher_window', None)
+            client._install_ui()
+            launcher = Launcher(self.root)
+            self.addCleanup(launcher.destroy)
+            launcher.v_exe = tk.StringVar(master=launcher)
+            launcher._mod_manager_btn = tk.Button(launcher, text='📦 Mod Manager')
+            launcher._mod_manager_btn.pack(side='left')
+            register.call_args.args[0](launcher)
+            launcher.update_idletasks()
+        self.assertTrue(Launcher._reconcile_mods._sheikah_pack_hook)
+        self.assertTrue(launcher._sheikah_button.winfo_exists())
 
     def test_launcher_button_falls_back_to_action_row(self):
         self.root.v_exe = tk.StringVar(master=self.root)

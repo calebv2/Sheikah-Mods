@@ -16,7 +16,7 @@ from urllib.parse import urljoin, urlsplit, urlunsplit
 from urllib.request import HTTPRedirectHandler, HTTPSHandler, Request, build_opener
 
 NAME = "Sheikah Mods"
-VERSION = "1.4.0"
+VERSION = "1.4.1"
 MANIFEST_URL = "https://att.aservertown.fans/manifest.json"
 HOST = "att.aservertown.fans"
 STATE_DIR = "SheikahMods"
@@ -304,7 +304,7 @@ def inspect(game_dir, mods=None, force=False, pack=None):
         raise Error("This copy of Sheikah Mods is locked to Sheikah Sanctuary.")
     game_dir = str(Path(game_dir).resolve())
     if not Path(game_dir, "Mods").is_dir():
-        raise Error("Install MelonLoader with TavernLauncher's Mods button, then start the game once to create its Mods folder.")
+        raise Error("Install MelonLoader from TavernLauncher's Setup window, then start the game once to create its Mods folder.")
     with _install_lock:
         saved = history.read(_state_bytes(game_dir, pack))
         if saved.pinned:
