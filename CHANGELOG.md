@@ -1,3 +1,7 @@
+# Sheikah Mods v1.4.2
+
+- Raise the download limit from 512 MiB to 1 GiB (1,024 MiB), for a single DLL and for a whole update. Saved previous versions and the pack builder use the same limit.
+
 # Sheikah Mods v1.4.1
 
 - Support TavernLauncher 1.8.6. The **Sheikah Mods** button sits beside **Mod Manager** instead of in the launch row, and no longer needs another addon to be enabled before it appears.

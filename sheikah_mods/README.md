@@ -40,7 +40,7 @@ The updater saves one previous version when it can verify the files already inst
 3. Upload the manifest and its DLLs to the same HTTPS folder. Download URLs and redirects must stay on the manifest hostname. Changing a DLL requires regenerating the manifest.
 4. Register the pack in your launcher, then send players the link from **Pack options → Copy share link**.
 
-A manifest can list up to 300 client DLLs, with a combined download limit of 512 MiB per update. TavernLauncher manages its own voice chat files. Keep those and server-only DLLs out of the pack.
+A manifest can list up to 300 client DLLs, with a combined download limit of 1 GiB (1,024 MiB) per update. TavernLauncher manages its own voice chat files. Keep those and server-only DLLs out of the pack.
 
 If you edit manifests directly, use the optional `release` string and `compatibility` object alongside `files`. The compatibility object accepts `game_builds` and `melonloader_versions`, each an array of supported versions. Use the exact build identifier from the game's `version` file and numeric MelonLoader versions such as `0.7.3`. These declarations show a warning when the installed version is outside the supported list or cannot be detected. Players can review the warning and choose whether to continue.
 

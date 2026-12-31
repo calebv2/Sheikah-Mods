@@ -16,14 +16,14 @@ from urllib.parse import urljoin, urlsplit, urlunsplit
 from urllib.request import HTTPRedirectHandler, HTTPSHandler, Request, build_opener
 
 NAME = "Sheikah Mods"
-VERSION = "1.4.1"
+VERSION = "1.4.2"
 MANIFEST_URL = "https://att.aservertown.fans/manifest.json"
 HOST = "att.aservertown.fans"
 STATE_DIR = "SheikahMods"
 GAME_EXE = "A Township Tale.exe"
 MIB = 1024 * 1024
-MAX_FILE = 512 * MIB
-MAX_TOTAL = 512 * MIB
+MAX_FILE = 1024 * MIB
+MAX_TOTAL = 1024 * MIB
 _RESERVED = {"con", "prn", "aux", "nul"} | {"com%d" % i for i in range(1, 10)} | {"lpt%d" % i for i in range(1, 10)}
 
 
